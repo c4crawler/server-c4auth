@@ -1,0 +1,25 @@
+logging:
+  level: info
+  format: text
+
+http:
+  port: 8001
+  throttle_per_hour: 1000
+  jwt:
+    private_key: /data/ssl/private.pem
+    public_key: /data/ssl/public.pem
+    expired: 60m
+
+grpc:
+  port: 8002
+  mtls:
+    ca: /data/ssl/ca.pem
+    key: /data/ssl/server-key.pem
+    cert: /data/ssl/server.pem
+
+postgresql:
+  host: 127.0.0.1
+  port: 5432
+  db: c4auth
+  username: pg-user
+  password: pg-pass

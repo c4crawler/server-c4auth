@@ -1,0 +1,39 @@
+syntax = "proto3";
+
+package auth.v1;
+
+option go_package = "github.com/c4forge/server-c4auth/api/auth/v1;v1";
+
+import "google/protobuf/timestamp.proto";
+
+message HasPermsReq {
+  string token = 1;
+  repeated string perms = 2;
+}
+
+message HasPermsReply {
+  bool success = 1;
+  string uid = 2;
+}
+
+message GetUserInfoReq {
+  int64 uid = 1;
+}
+
+message UserInfo {
+  string uid = 1;
+  string username = 2;
+  string first_name = 3;
+  string last_name = 4;
+  string email = 5;
+  bool is_superuser = 6;
+  bool is_staff = 7;
+  bool is_active = 8;
+  google.protobuf.Timestamp date_joined = 9;
+  google.protobuf.Timestamp last_login = 10;
+}
+
+service UserAuth {
+  rpc has_perms(HasPermsReq) returns (HasPermsReply) {}
+  rpc get_user_info(GetUserInfoReq) returns (UserInfo) {}
+}
