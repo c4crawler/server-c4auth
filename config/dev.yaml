@@ -3,7 +3,7 @@ logging:
   format: text
 
 http:
-  port: 8001
+  port: 30001
   throttle_per_hour: 1000
   jwt:
     private_key: /data/ssl/private.pem
@@ -11,7 +11,7 @@ http:
     expired: 60m
 
 grpc:
-  port: 8002
+  port: 30002
   mtls:
     ca: /data/ssl/ca.pem
     key: /data/ssl/server-key.pem

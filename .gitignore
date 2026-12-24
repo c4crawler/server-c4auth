@@ -20,3 +20,5 @@ target
 
 # others
 tmp/
+# Go build output
+api-server
