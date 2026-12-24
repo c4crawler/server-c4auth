@@ -29,15 +29,13 @@
     - 数据库工具库：sqlx
     - 配置加载：viper
     - api参数检测： go-playground/validator/v10
-    - 日志：
-- 依赖约束：不允许随意引入第三方库，新增依赖需要询问使用者
+- 依赖约束：不允许随意引入第三方库，新增依赖需与项目维护者确认
 
 #### 2. 编码风格与工程规范
 
 - 核心原则：业务数据结构、业务逻辑不依赖http/grpc框架或具体数据库；框架/数据库通过业务数据结构与业务逻辑对接，数据结构的转换逻辑放在框架/数据库相关代码中
 - 代码使用`gofmt`格式化，golangci-lint 进行代码检查
 - 日志使用`log/slog`库，可选`text`或`json`2种格式stdout输出；在dev.yaml中，使用`text`格式
-- 业务数据结构与核心业务逻辑，不依赖任何框架
 - 若函数参数中有`context.Context`，则必须为第1个参数
 - 错误处理：通过自定义error对象的方式组织项目相关异常
 
@@ -51,7 +49,7 @@
     - `sql`: 本项目是使用另一个django项目c4admin做为边车、用于数据库表的设计、同步、迁移等管理，所以本项目不用考虑数据库的管理，直接连接与使用就行了
 - `internal/platform`: 业务无关的通用工具
     - `error`: 通用异常，与服务框架无关
-- `internal/transport`:grpc、http服务相关宏观逻辑
+- `internal/transport`: grpc、http服务相关宏观逻辑
 - `internal/auth`: auth业务模块
     - `entity`: 业务数据结构，不依赖服务框架或具体数据库
     - `repo`: 数据操作抽象，不依赖服务框架或具体数据库，只依赖entity中的数据结构
@@ -67,8 +65,8 @@
 - 在标记编码相关的`task`完成前，一定要执行单元测试
 - 业务逻辑`service`的单元测试`repo`使用Mock，覆盖率要达到90%以上；若有不可达分支，要询问使用者
 - `storage`的单元测试，不能Mock，要在真实的库上跑
-    - 像django的单元测试那样，postgres库若是xxx、则在test_xxx上跑测试，用事务创建表、跑测试
-    - dev.yaml的数据库就是用来单元测试的，在单元测试逻辑开始前创建test_xxx库、若存在旧的则删除、跑完测试后无论成功或失败都删除
+    - 像django的单元测试那样，postgres库若是xxx、则在test_xxx上跑测试，用事务创建表、跑测试、跑完rollback；整个测试会话创建一次 test_xxx 库、每个测试用事务回滚、会话结束删库
+    - dev.yaml的数据库就是用来单元测试的，有足够的权限
     - 串行跑`storage`相关的单元测试
 
 ## Risks / Trade-offs
