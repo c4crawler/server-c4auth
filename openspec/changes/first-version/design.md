@@ -10,13 +10,7 @@
 
 **Goals:**
 
-- 明确项目开发规范
-- 明确auth应用的entity、repo、service
-- 明确auth应用的repo_impl具体实现
-- 实现grpc的has_perms接口
-- 实现grpc的get_user_info接口
-- 组织grpc服务
-- 组织main函数
+同 proposal，不重复列出
 
 **Non-Goals:**
 
@@ -36,6 +30,7 @@
   - api参数检测： go-playground/validator/v10
   - redis: go-redis
 - 依赖约束：不允许随意引入第三方库，新增依赖需与项目维护者确认
+- 设计文档中的函数与结构只是伪代码仅供参考，落实到代码上时要严谨化，如：添加context参数、字符串常量化
 
 ### Decision: 明确auth应用的entity、repo、service
 
@@ -91,47 +86,46 @@
 ### Decision: 明确auth应用的repo_impl具体实现
 
 - 本项目使用django作为边车管理postgresql，权限模块全部来源于django、所以也有content_type、permission、group之类的表
-- sql表的ddl在`/docs/sql/c4auth-ddl.sql`
-- `SecretKeyCacheRepo`的具体实现参考`/docs/rules/secret-key缓存说明.md`
-- sqlx、go-redis 相关操作逻辑只出现在`auth/repo/impl`目录内
-- 数据库操作异常要区分并包装为`DependencyError`或`DependencyTimeoutError`
+- sql表的ddl在`docs/sql/c4auth-ddl.sql`
+- `SecretKeyCacheRepo`的具体实现参考`docs/rules/secret-key缓存说明.md`
+- sqlx、go-redis 相关操作逻辑只出现在`internal/auth/repo/impl`目录内
+- 数据库操作出现异常要区分并包装为`DependencyError`或`DependencyTimeoutError`，返回给调用端
 
 #### 1. UserRepo
 
 - GetByID(userID) -> user, err
 - GetBySecretKey(secretKey) -> user, err
 - GetAllPermissions(user) -> perms, err （与django的流程一致）
-    - 若`user.is_superuser`，则获取权限表所有权限，组织成`content_type__app_label.permission__codename`形式，返回；若否则向下
-    - 获取用户直接权限，组织成`content_type__app_label.permission__codename`形式
-    - 获取用户组权限，组织成`content_type__app_label.permission__codename`形式
+    - 若`user.is_superuser`，则获取权限表所有权限，组织成` {app_label}.{codename}`形式，返回；若否则向下
+    - 获取用户直接权限，组织成` {app_label}.{codename}`形式
+    - 获取用户组权限，组织成` {app_label}.{codename}`形式
     - 将前2个结果，组成一个集合
 
 #### 2. SecretKeyCacheRepo
 
-- GetUserInfo(secretKey) -> userID, isActive, err
 - SetUserInfoAndPerms(secretKey, userID, isActive, perms) -> err
   - 注意isActive在保存时，要转为string 1或0
   - 保存perms新集合前，要先删除旧的
-  - 使用pipeline
+  - 使用pipeline一次提交完成所有操作
 
-### Decision: 实现grpc的has_perms接口
+### Decision: 实现grpc的has_perms、接口get_user_info，组织grpc服务
+
+#### 实现grpc的has_perms接口
 
 - 通过`proto/auth/auth.proto`生成相关代码，生成代码同样放在`proto/auth/`
 - 实现 `Auth.has_perms`
   - 调用 `AuthService.HasPerms` 
 
-### Decision: 实现grpc的get_user_info接口
+#### 实现grpc的get_user_info接口
 
 - 按proto实现 `Auth.get_user_info`
 - 行为：调用 `UserService.GetByID(id)` → 组装 `UserInfo` 返回；用户不存在返回`NotFoundError`
 
-
-### Decision: 组织grpc服务
+#### 组织grpc服务
 
 - slog日志（trace-id/耗时）、recovery
 - 错误转换遵循项目开发规范
 - 添加google官方的grpc_health_check_server
-
 
 ### Decision: 组织main函数
 
