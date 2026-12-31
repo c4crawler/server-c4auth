@@ -31,6 +31,8 @@
   - `deployments/`：部署相关
   - `docs/`：文档
   - `bin/`：build生成的程序，不提交git
+
+- 务必遵循上述代码布局
 - `http/grpc接口、数据库`等用到的数据结构、及与`entity`转换的逻辑，都放在`http/grpc接口、数据库`相关代码内部
 - 禁止跨层调用，如：`handler、server`只能调用`service`不直接访问数据库
 - 禁止循环依赖，出现循环时抽出接口或下沉公共包
@@ -98,6 +100,8 @@
 
 ### grpc
 
+- trace-id使用标准的16字节随机值，32位小写hex
+- 若请求的metadata中有合法的trace-id，则复用；若没有或不合法，则生成；并在响应metadata中返回最终使用的trace-id
 - proto文件一个文件一个service
 
 ## 6. Worker

@@ -1,21 +1,9 @@
 logging:
-  level: info
+  level: debug
   format: text
-
-http:
-  port: 30001
-  throttle_per_hour: 1000
-  jwt:
-    private_key: /data/ssl/private.pem
-    public_key: /data/ssl/public.pem
-    expired: 60m
 
 grpc:
   port: 30002
-  mtls:
-    ca: /data/ssl/ca.pem
-    key: /data/ssl/server-key.pem
-    cert: /data/ssl/server.pem
 
 postgresql:
   host: 127.0.0.1
@@ -23,3 +11,11 @@ postgresql:
   db: c4auth
   username: pg-user
   password: pg-pass
+
+redis:
+  addrs:
+    - 127.0.0.1:6309
+  db: 0
+  password: redis-pass
+  master_name:
+  sentinel_password:
