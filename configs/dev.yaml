@@ -14,7 +14,7 @@ postgresql:
 
 redis:
   addrs:
-    - 127.0.0.1:6309
+    - 127.0.0.1:6379
   db: 0
   password: redis-pass
   master_name:
