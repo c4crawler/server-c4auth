@@ -2,121 +2,103 @@
 
 ## Purpose
 
-定义本项目的工程规则，包括技术栈与依赖边界、编码规范、目录结构分层约束以及单元测试与质量门禁，作为后续所有 change 开发行为的约束标准。
+定义本项目后端服务的开发约束，统一工程结构、代码风格、错误模型、配置日志与测试方式，作为后续所有变更的基础规范。
 
 ## Requirements
 
-### Requirement: 技术栈与依赖边界
+### Requirement: 分层结构与依赖方向
+项目代码 SHALL 遵循 `docs/rules/go服务端开发规范.md` 定义的目录结构与单向依赖方向，业务代码不得耦合后端框架或数据库，接口层不得直接访问数据层。
 
-本项目 SHALL 使用 golang 开发。Web 框架 SHALL 为 gin，数据库访问 SHALL 使用 sqlx，配置加载 SHALL 使用 viper，API 参数校验 SHALL 使用 go-playground/validator/v10。项目 MUST NOT 随意引入第三方库；任何新增依赖 MUST 先与项目维护者确认后方可引入。
+#### Scenario: 接口层只调用业务层
+- **WHEN** 实现接口层逻辑
+- **THEN** 接口层只校验请求、调用业务服务、组装响应，不直接访问数据库或缓存
 
-#### Scenario: 使用已批准的核心依赖
+#### Scenario: 业务代码保持框架无关
+- **WHEN** 编写业务实体、数据访问接口与业务逻辑
+- **THEN** 这些代码不依赖具体后端框架或数据库实现
 
-- **WHEN** 开发功能需要使用 Web 框架、数据库访问、配置加载或参数校验能力
-- **THEN** 代码 SHALL 分别使用 gin、sqlx、viper、go-playground/validator/v10，不引入其他同类库
+#### Scenario: 禁止跨层与循环依赖
+- **WHEN** 新增包或模块引用
+- **THEN** 依赖方向保持单向向下，不出现跨层调用或循环依赖
 
-#### Scenario: 引入未确认的新依赖
+### Requirement: 代码风格与静态检查
+项目代码 SHALL 通过 `gofmt` 格式化与 `golangci-lint` 检查，并遵循命名、函数组织与并发安全约定。
 
-- **WHEN** 开发者希望引入一个新的第三方库
-- **THEN** 该依赖 MUST 先与项目维护者确认，未确认前 MUST NOT 写入 go.mod
+#### Scenario: 格式与静态检查通过
+- **WHEN** 执行 `make fmt` 与 `make lint`
+- **THEN** 格式化检查与静态检查均无错误
 
-### Requirement: 业务核心与服务框架及数据库解耦
+#### Scenario: 阻塞操作支持上下文
+- **WHEN** 实现可能阻塞的函数
+- **THEN** 第一个参数为 `context.Context` 且命名为 `ctx`，并且不把上下文存入结构体字段
 
-业务数据结构（entity）、业务逻辑（service）、数据操作抽象（repo）MUST NOT 依赖 http/grpc 框架或具体数据库。框架与数据库相关代码 SHALL 仅通过 entity 中的数据结构与业务核心对接，数据结构转换逻辑 MUST 放在框架/数据库相关代码中。
+### Requirement: 统一错误模型
+业务与服务层错误 SHALL 使用 `internal/platform/error` 中的常用错误类型包装后向上传递，以便接口层转换为对应响应。
 
-#### Scenario: service 层保持框架无关
+#### Scenario: 依赖错误包装
+- **WHEN** 数据库或缓存访问失败
+- **THEN** 错误被包装为依赖错误或依赖超时错误，真实原因记录在 Cause 中，Message 使用规范约定的固定文案
 
-- **WHEN** 在 service 层实现业务逻辑
-- **THEN** 该代码 MUST NOT import gin、grpc、sqlx 或任何 postgres 驱动包，只依赖 entity 与 repo
+#### Scenario: 错误种类判断
+- **WHEN** 代码需要判断错误类别
+- **THEN** 使用 `errors.Is` 或 `errors.As`，不通过比较错误字符串判断
 
-#### Scenario: handler 层负责结构转换
+#### Scenario: 禁止静默丢弃错误
+- **WHEN** 调用返回错误
+- **THEN** 代码处理该错误或包装后向上返回，不使用下划线静默忽略
 
-- **WHEN** handler/server 层调用 service 并返回 api 响应
-- **THEN** entity 数据结构转换为 api 数据结构的逻辑 MUST 位于 handler/server 层内部，api 相关数据结构 MUST NOT 泄漏到 entity/service/repo 中
+### Requirement: 依赖库约束
+项目 SHALL 使用 `docs/rules/go服务端开发规范.md` 指定的核心依赖，并且不得随意引入新的第三方库。
 
-### Requirement: 代码格式与静态检查
+#### Scenario: 引入新的第三方库
+- **WHEN** 实现需要新增未在规范中列出的第三方依赖
+- **THEN** 先与项目维护者确认，确认后才可引入
 
-所有代码 SHALL 通过 `gofmt` 格式化，并通过 `golangci-lint` 检查后方可提交。
+#### Scenario: 使用约定依赖
+- **WHEN** 实现数据库、配置、参数校验或缓存访问
+- **THEN** 分别使用规范约定的 sqlx、viper、validator 与 go-redis
 
-#### Scenario: 提交代码前执行检查
+### Requirement: 配置管理
+服务配置 SHALL 与代码分离并按环境区分，启动时一次性加载并校验，缺失关键配置时直接失败退出。
 
-- **WHEN** 开发者完成一段代码修改并准备提交
-- **THEN** 代码 MUST 先通过 `gofmt` 格式化和 `golangci-lint` 检查，未通过时 MUST NOT 标记相关 task 完成
+#### Scenario: 按环境加载配置
+- **WHEN** 服务启动且环境变量 `ENV` 有值
+- **THEN** 按该环境加载对应配置文件
 
-### Requirement: context 参数约定
+#### Scenario: 环境变量为空
+- **WHEN** 服务启动时环境变量 `ENV` 为空
+- **THEN** 服务报错并退出
 
-任何函数参数中若包含 `context.Context`，其 MUST 为第一个参数。
-
-#### Scenario: 定义带 context 的函数
-
-- **WHEN** 定义一个需要 `context.Context` 的函数
-- **THEN** `context.Context` MUST 作为该函数的第一个参数
-
-### Requirement: 错误处理约定
-
-项目相关异常 SHALL 通过自定义 error 对象组织，通用异常 SHALL 定义在 `internal/platform/error` 中且与服务框架无关。
-
-#### Scenario: 定义项目异常
-
-- **WHEN** 需要定义一个项目相关的异常
-- **THEN** 代码 SHALL 定义/使用自定义 error 对象，通用异常 SHALL 放在 `internal/platform/error`，业务异常 SHALL 在其模块内定义且可被业务层识别
+#### Scenario: 缺失关键配置
+- **WHEN** 启动时加载的配置缺少必要字段或字段值不合法
+- **THEN** 服务校验失败并直接退出
 
 ### Requirement: 日志规范
+项目日志 SHALL 使用 `log/slog` 输出到 stdout，支持 text 与 json 两种格式，并包含可定位问题的上下文信息。
 
-日志 SHALL 使用标准库 `log/slog`，以 `text` 或 `json` 格式输出到 stdout；本地开发环境（dev.yaml）SHALL 使用 `text` 格式。
+#### Scenario: 按配置输出日志
+- **WHEN** 服务初始化日志
+- **THEN** 按配置选择 text 或 json 格式与日志级别，并输出到 stdout
 
-#### Scenario: 本地开发环境日志格式
+#### Scenario: 记录错误日志
+- **WHEN** 记录错误日志
+- **THEN** 日志包含错误对象与重要上下文参数，且不输出密码、token 等敏感信息
 
-- **WHEN** 服务以 `ENV=dev` 启动
-- **THEN** 日志 SHALL 以 `text` 格式输出到 stdout
+#### Scenario: 禁止裸打印
+- **WHEN** 代码需要输出运行信息
+- **THEN** 使用 slog 记录，不使用裸 `fmt.Println`
 
-### Requirement: 目录结构与分层约束
+### Requirement: 单元测试规范
+项目 SHALL 为业务逻辑编写相互独立的单元测试，覆盖正常路径、边界与错误路径。
 
-代码 SHALL 按既有目录布局存放：`api/auth/v1` 存放 proto 及生成代码；`cmd/api-server` 为入口；`internal/auth` 下按 entity/repo/service/util/storage/handler/server 分层；grpc 实现按版本分子目录（如 `server/v1`）。handler/server 层 MUST 只调用 service，MUST NOT 直接使用 repo；数据库相关代码 MUST 只出现在 `storage/postgres` 中。
+#### Scenario: 业务服务测试
+- **WHEN** 编写 service 业务逻辑单元测试
+- **THEN** 可使用 Mock 替换数据访问接口，且测试覆盖率不低于 90%
 
-#### Scenario: handler 不绕过 service 访问数据
+#### Scenario: 数据访问实现测试
+- **WHEN** 编写 repo 实现单元测试
+- **THEN** 在真实 postgres 与 redis 上运行，不模拟数据库行为，且不开启并行执行
 
-- **WHEN** 在 handler 或 server 层实现一个 API
-- **THEN** 该代码 MUST 通过 service 层完成业务操作，MUST NOT import repo 或 storage 包
-
-#### Scenario: 新增 grpc 版本实现
-
-- **WHEN** 新增一个 grpc api 版本（如 v2）
-- **THEN** proto SHALL 放入 `api/auth/v2`，实现 SHALL 放入 `internal/auth/server/v2`，不与现有版本混放
-
-### Requirement: service 层单元测试与覆盖率
-
-service 层单元测试 SHALL 使用 `testing` + `testify`，repo SHALL 使用 Mock，行覆盖率 MUST 达到 90% 以上；若存在不可达分支导致覆盖率无法达标，开发者 MUST 询问项目维护者处理方式。
-
-#### Scenario: service 测试达标
-
-- **WHEN** 完成一个 service 的单元测试并统计覆盖率
-- **THEN** 覆盖率 MUST 不低于 90%，repo 依赖 MUST 以 Mock 替代真实数据库
-
-#### Scenario: 存在不可达分支
-
-- **WHEN** 覆盖率因不可达分支无法达到 90%
-- **THEN** 开发者 MUST 询问项目维护者，由其决定豁免或调整代码
-
-### Requirement: storage 层单元测试基于真实数据库
-
-storage 层单元测试 MUST NOT 使用 Mock，SHALL 在真实 postgres 上运行。测试 SHALL 串行执行：整个测试会话开始时在 dev.yaml 所配数据库实例上创建 test_ 前缀的测试库（已存在同名旧库时先删除），会话结束后无论成功与否都删除该测试库；每个测试用事务创建表并回滚。
-
-#### Scenario: 运行 storage 测试
-
-- **WHEN** 执行 storage 层的单元测试
-- **THEN** 测试 SHALL 串行运行，连接真实 postgres 的测试库，不 Mock 数据库行为
-
-#### Scenario: 测试会话的测试库生命周期
-
-- **WHEN** 一个 storage 测试会话开始
-- **THEN** 系统 SHALL 创建 test_ 前缀测试库（存在旧库则先删除），并在会话结束后无论成功与否都删除该库
-
-### Requirement: 编码任务完成前执行测试
-
-标记任何编码相关的 task 完成前，开发者 MUST 执行相关单元测试且全部通过。
-
-#### Scenario: 标记编码 task 完成
-
-- **WHEN** 开发者准备将一个编码相关的 task 标记为完成
-- **THEN** 相关单元测试 MUST 已执行且全部通过，未通过时 MUST NOT 标记完成
+#### Scenario: 测试相互隔离
+- **WHEN** 运行多个单元测试
+- **THEN** 测试不依赖执行顺序且不共享外部状态

@@ -18,7 +18,5 @@ go.work
 target
 .idea
 
-# others
-tmp/
 # Go build output
-api-server
+bin/

@@ -1,0 +1,21 @@
+logging:
+  level: debug
+  format: text
+
+grpc:
+  port: 30002
+
+postgresql:
+  host: 127.0.0.1
+  port: 5432
+  db: c4auth
+  username: pg-user
+  password: pg-pass
+
+redis:
+  addrs:
+    - 127.0.0.1:6379
+  db: 0
+  password: redis-pass
+  master_name:
+  sentinel_password:

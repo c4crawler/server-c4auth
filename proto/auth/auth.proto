@@ -1,0 +1,39 @@
+syntax = "proto3";
+
+package auth;
+
+option go_package = "github.com/c4forge/server-c4auth/proto/auth;auth";
+
+message HasPermsReq {
+  string secret_key = 1;
+  repeated string perms = 2;
+}
+
+message HasPermsReply {
+  bool has_perms = 1;
+  string reason = 2;
+  int64 user_id = 3;
+}
+
+message GetUserInfoReq {
+  int64 user_id = 1;
+}
+
+message UserInfo {
+  int64 id = 1;
+  string uid = 2;
+  string username = 3;
+  string first_name = 4;
+  string last_name = 5;
+  string email = 6;
+  bool is_superuser = 7;
+  bool is_staff = 8;
+  bool is_active = 9;
+  int64 date_joined = 10;
+  int64 last_login = 11;
+}
+
+service Auth {
+  rpc has_perms(HasPermsReq) returns (HasPermsReply) {}
+  rpc get_user_info(GetUserInfoReq) returns (UserInfo) {}
+}
