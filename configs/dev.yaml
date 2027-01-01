@@ -5,6 +5,9 @@ logging:
 grpc:
   port: 30002
 
+http:
+  port: 30003
+
 postgresql:
   host: 127.0.0.1
   port: 5432
