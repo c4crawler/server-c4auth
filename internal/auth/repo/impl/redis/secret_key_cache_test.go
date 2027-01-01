@@ -1,23 +1,40 @@
-package impl
+package redis
 
 import (
 	"context"
 	"errors"
+	"path/filepath"
 	"reflect"
+	"runtime"
 	"sort"
 	"testing"
 	"time"
 
-	"github.com/redis/go-redis/v9"
+	goredis "github.com/redis/go-redis/v9"
 
+	"github.com/c4forge/server-c4auth/internal/platform/config"
 	apperror "github.com/c4forge/server-c4auth/internal/platform/error"
 )
 
-func newTestRedis(t *testing.T) (context.Context, *SecretKeyCacheRepo, redis.UniversalClient) {
+func loadTestConfig(t *testing.T) *config.Config {
+	t.Helper()
+	_, file, _, ok := runtime.Caller(0)
+	if !ok {
+		t.Fatal("runtime.Caller failed")
+	}
+	dir := filepath.Join(filepath.Dir(file), "..", "..", "..", "..", "..", "configs")
+	cfg, err := config.LoadForEnv("dev", dir)
+	if err != nil {
+		t.Fatalf("LoadForEnv() error = %v", err)
+	}
+	return cfg
+}
+
+func newTestRedis(t *testing.T) (context.Context, *SecretKeyCacheRepo, goredis.UniversalClient) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	t.Cleanup(cancel)
-	cfg := testConfig.Redis
+	cfg := loadTestConfig(t).Redis
 	cfg.DB = 10
 	client, err := NewRedisClient(ctx, cfg)
 	if err != nil {

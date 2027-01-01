@@ -15,7 +15,8 @@ import (
 	authpb "github.com/c4forge/server-c4auth/proto/auth"
 
 	"github.com/c4forge/server-c4auth/internal/auth/handler"
-	"github.com/c4forge/server-c4auth/internal/auth/repo/impl"
+	"github.com/c4forge/server-c4auth/internal/auth/repo/impl/postgres"
+	"github.com/c4forge/server-c4auth/internal/auth/repo/impl/redis"
 	"github.com/c4forge/server-c4auth/internal/auth/server"
 	"github.com/c4forge/server-c4auth/internal/auth/service"
 	"github.com/c4forge/server-c4auth/internal/platform/config"
@@ -45,7 +46,7 @@ func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
-	db, err := impl.NewPostgresDB(ctx, cfg.PostgreSQL)
+	db, err := postgres.NewPostgresDB(ctx, cfg.PostgreSQL)
 	if err != nil {
 		return err
 	}
@@ -55,7 +56,7 @@ func run() error {
 		}
 	}()
 
-	redisClient, err := impl.NewRedisClient(ctx, cfg.Redis)
+	redisClient, err := redis.NewRedisClient(ctx, cfg.Redis)
 	if err != nil {
 		return err
 	}
@@ -65,8 +66,8 @@ func run() error {
 		}
 	}()
 
-	userRepo := impl.NewUserRepo(db)
-	cacheRepo := impl.NewSecretKeyCacheRepo(redisClient)
+	userRepo := postgres.NewUserRepo(db)
+	cacheRepo := redis.NewSecretKeyCacheRepo(redisClient)
 	userService := service.NewUserService(userRepo)
 	authService := service.NewAuthService(userRepo, cacheRepo)
 	authServer := server.NewAuthServer(authService, userService)
