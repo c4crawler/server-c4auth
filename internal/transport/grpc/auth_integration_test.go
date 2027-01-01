@@ -52,8 +52,8 @@ type integrationCacheRepo struct {
 
 var _ repo.SecretKeyCacheRepo = (*integrationCacheRepo)(nil)
 
-func (r *integrationCacheRepo) GetUserInfo(ctx context.Context, secretKey string) (int64, bool, []string, error) {
-	return 0, false, nil, nil
+func (r *integrationCacheRepo) GetUserInfo(ctx context.Context, secretKey string) (int64, bool, error) {
+	return 0, false, nil
 }
 
 func (r *integrationCacheRepo) SetUserInfoAndPerms(ctx context.Context, secretKey string, userID int64, isActive bool, perms []string) error {

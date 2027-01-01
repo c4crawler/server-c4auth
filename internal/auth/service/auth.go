@@ -21,6 +21,21 @@ func NewAuthService(userRepo repo.UserRepo, cacheRepo repo.SecretKeyCacheRepo) *
 	return &AuthService{userRepo: userRepo, cacheRepo: cacheRepo}
 }
 
+// VerifySecretKey 通过缓存校验密钥对应状态。
+func (s *AuthService) VerifySecretKey(ctx context.Context, secretKey string) error {
+	_, isActive, err := s.cacheRepo.GetUserInfo(ctx, secretKey)
+	if err != nil {
+		if errors.Is(err, apperror.ErrNotFound) {
+			return apperror.NewUnauthorizedError("未认证", err.Error())
+		}
+		return wrapServiceError(err)
+	}
+	if !isActive {
+		return apperror.NewForbiddenError("用户已禁用", "")
+	}
+	return nil
+}
+
 // HasPerms 判断密钥对应用户是否拥有权限列表中的全部权限。
 func (s *AuthService) HasPerms(ctx context.Context, secretKey string, perms []string) (bool, string, int64, error) {
 	user, err := s.userRepo.GetBySecretKey(ctx, secretKey)
