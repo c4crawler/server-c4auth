@@ -1,4 +1,4 @@
-package impl
+package postgres
 
 import (
 	"context"
@@ -45,7 +45,7 @@ func repoRootDir() (string, error) {
 	if !ok {
 		return "", errors.New("runtime.Caller failed")
 	}
-	return filepath.Join(filepath.Dir(file), "..", "..", "..", ".."), nil
+	return filepath.Join(filepath.Dir(file), "..", "..", "..", "..", ".."), nil
 }
 
 func setupTestDB() error {

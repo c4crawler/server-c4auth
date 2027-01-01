@@ -1,4 +1,4 @@
-package impl
+package redis
 
 import (
 	"context"
@@ -7,9 +7,10 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/redis/go-redis/v9"
+	goredis "github.com/redis/go-redis/v9"
 
 	"github.com/c4forge/server-c4auth/internal/auth/repo"
+	repoimpl "github.com/c4forge/server-c4auth/internal/auth/repo/impl"
 	apperror "github.com/c4forge/server-c4auth/internal/platform/error"
 )
 
@@ -20,28 +21,28 @@ const (
 
 // SecretKeyCacheRepo 基于 Redis 的密钥缓存实现。
 type SecretKeyCacheRepo struct {
-	client redis.UniversalClient
+	client goredis.UniversalClient
 }
 
 var _ repo.SecretKeyCacheRepo = (*SecretKeyCacheRepo)(nil)
 
 // NewSecretKeyCacheRepo 创建密钥缓存实现。
-func NewSecretKeyCacheRepo(client redis.UniversalClient) *SecretKeyCacheRepo {
+func NewSecretKeyCacheRepo(client goredis.UniversalClient) *SecretKeyCacheRepo {
 	return &SecretKeyCacheRepo{client: client}
 }
 
 // GetUserInfo 读取密钥对应的用户信息。
 func (r *SecretKeyCacheRepo) GetUserInfo(ctx context.Context, secretKey string) (int64, bool, error) {
 	value, err := r.client.HGet(ctx, cacheKeyUserInfo, secretKey).Result()
-	if errors.Is(err, redis.Nil) {
+	if errors.Is(err, goredis.Nil) {
 		return 0, false, apperror.NewNotFoundError("缓存中不存在该密钥", "")
 	}
 	if err != nil {
-		return 0, false, wrapDependencyError(err)
+		return 0, false, repoimpl.WrapDependencyError(err)
 	}
 	userID, isActive, parseErr := parseUserInfo(value)
 	if parseErr != nil {
-		return 0, false, wrapDependencyError(parseErr)
+		return 0, false, repoimpl.WrapDependencyError(parseErr)
 	}
 	return userID, isActive, nil
 }
@@ -63,7 +64,7 @@ func (r *SecretKeyCacheRepo) SetUserInfoAndPerms(ctx context.Context, secretKey 
 		pipeline.SAdd(ctx, permsKey(secretKey), members...)
 	}
 	if _, err := pipeline.Exec(ctx); err != nil {
-		return wrapDependencyError(err)
+		return repoimpl.WrapDependencyError(err)
 	}
 	return nil
 }

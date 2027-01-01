@@ -1,4 +1,4 @@
-package impl
+package postgres
 
 import (
 	"context"
@@ -11,6 +11,7 @@ import (
 
 	"github.com/c4forge/server-c4auth/internal/auth/entity"
 	"github.com/c4forge/server-c4auth/internal/auth/repo"
+	repoimpl "github.com/c4forge/server-c4auth/internal/auth/repo/impl"
 	apperror "github.com/c4forge/server-c4auth/internal/platform/error"
 )
 
@@ -93,7 +94,7 @@ func (r *UserRepo) GetByID(ctx context.Context, userID int64) (*entity.User, err
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, apperror.NewNotFoundError("用户不存在", "")
 		}
-		return nil, wrapDependencyError(err)
+		return nil, repoimpl.WrapDependencyError(err)
 	}
 	return row.toEntity(), nil
 }
@@ -105,7 +106,7 @@ func (r *UserRepo) GetBySecretKey(ctx context.Context, secretKey string) (*entit
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, apperror.NewNotFoundError("用户不存在", "")
 		}
-		return nil, wrapDependencyError(err)
+		return nil, repoimpl.WrapDependencyError(err)
 	}
 	return row.toEntity(), nil
 }
@@ -149,7 +150,7 @@ func (r *UserRepo) GetAllPermissions(ctx context.Context, user *entity.User) ([]
 func (r *UserRepo) queryPermissions(ctx context.Context, query string, args ...any) ([]string, error) {
 	rows := make([]permissionRow, 0)
 	if err := sqlx.SelectContext(ctx, r.db, &rows, query, args...); err != nil {
-		return nil, wrapDependencyError(err)
+		return nil, repoimpl.WrapDependencyError(err)
 	}
 	permissions := make([]string, 0, len(rows))
 	for _, row := range rows {
@@ -157,4 +158,8 @@ func (r *UserRepo) queryPermissions(ctx context.Context, query string, args ...a
 	}
 	sort.Strings(permissions)
 	return permissions, nil
+}
+
+func permissionName(appLabel, codename string) string {
+	return appLabel + entity.PermissionSeparator + codename
 }
