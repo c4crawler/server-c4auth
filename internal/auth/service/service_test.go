@@ -39,7 +39,7 @@ func (m *mockUserRepo) GetAllPermissions(ctx context.Context, user *entity.User)
 }
 
 type mockCacheRepo struct {
-	getUserInfo         func(ctx context.Context, secretKey string) (int64, bool, []string, error)
+	getUserInfo         func(ctx context.Context, secretKey string) (int64, bool, error)
 	setUserInfoAndPerms func(ctx context.Context, secretKey string, userID int64, isActive bool, perms []string) error
 	setCalls            int
 	lastSecretKey       string
@@ -48,9 +48,9 @@ type mockCacheRepo struct {
 	lastPerms           []string
 }
 
-func (m *mockCacheRepo) GetUserInfo(ctx context.Context, secretKey string) (int64, bool, []string, error) {
+func (m *mockCacheRepo) GetUserInfo(ctx context.Context, secretKey string) (int64, bool, error) {
 	if m.getUserInfo == nil {
-		return 0, false, nil, nil
+		return 0, false, nil
 	}
 	return m.getUserInfo(ctx, secretKey)
 }
@@ -317,6 +317,90 @@ func TestAuthServiceHasPermsErrors(t *testing.T) {
 			var appErr *apperror.Error
 			if !errors.As(err, &appErr) {
 				t.Fatalf("HasPerms() error %v is not platform error", err)
+			}
+		})
+	}
+}
+
+func TestAuthServiceVerifySecretKeySuccess(t *testing.T) {
+	var gotSecretKey string
+	cacheRepo := &mockCacheRepo{
+		getUserInfo: func(ctx context.Context, secretKey string) (int64, bool, error) {
+			gotSecretKey = secretKey
+			return 12, true, nil
+		},
+	}
+	svc := NewAuthService(nil, cacheRepo)
+	if err := svc.VerifySecretKey(context.Background(), "sk-valid"); err != nil {
+		t.Fatalf("VerifySecretKey() error = %v", err)
+	}
+	if gotSecretKey != "sk-valid" {
+		t.Fatalf("secretKey = %q", gotSecretKey)
+	}
+}
+
+func TestAuthServiceVerifySecretKeyNotFound(t *testing.T) {
+	cacheRepo := &mockCacheRepo{
+		getUserInfo: func(context.Context, string) (int64, bool, error) {
+			return 0, false, apperror.NewNotFoundError("缓存中不存在该密钥", "")
+		},
+	}
+	svc := NewAuthService(nil, cacheRepo)
+	err := svc.VerifySecretKey(context.Background(), "sk-missing")
+	if !errors.Is(err, apperror.ErrUnauthorized) {
+		t.Fatalf("VerifySecretKey() error = %v, want UnauthorizedError", err)
+	}
+	var appErr *apperror.Error
+	if !errors.As(err, &appErr) || appErr.Type != apperror.TypeUnauthorized {
+		t.Fatalf("VerifySecretKey() error = %#v, want platform UnauthorizedError", err)
+	}
+	if appErr.Message != "未认证" {
+		t.Fatalf("message = %q, want 未认证", appErr.Message)
+	}
+}
+
+func TestAuthServiceVerifySecretKeyDisabled(t *testing.T) {
+	cacheRepo := &mockCacheRepo{
+		getUserInfo: func(context.Context, string) (int64, bool, error) {
+			return 15, false, nil
+		},
+	}
+	svc := NewAuthService(nil, cacheRepo)
+	err := svc.VerifySecretKey(context.Background(), "sk-disabled")
+	if !errors.Is(err, apperror.ErrForbidden) {
+		t.Fatalf("VerifySecretKey() error = %v, want ForbiddenError", err)
+	}
+	var appErr *apperror.Error
+	if !errors.As(err, &appErr) || appErr.Type != apperror.TypeForbidden {
+		t.Fatalf("VerifySecretKey() error = %#v, want platform ForbiddenError", err)
+	}
+}
+
+func TestAuthServiceVerifySecretKeyErrors(t *testing.T) {
+	cases := []struct {
+		name    string
+		repoErr error
+		wantErr error
+	}{
+		{name: "dependency", repoErr: apperror.NewDependencyError("redis down"), wantErr: apperror.ErrDependency},
+		{name: "dependency_timeout", repoErr: apperror.NewDependencyTimeoutError("redis timeout"), wantErr: apperror.ErrDependencyTimeout},
+		{name: "unknown", repoErr: errors.New("raw error"), wantErr: apperror.ErrInternal},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			cacheRepo := &mockCacheRepo{
+				getUserInfo: func(context.Context, string) (int64, bool, error) {
+					return 0, false, tc.repoErr
+				},
+			}
+			svc := NewAuthService(nil, cacheRepo)
+			err := svc.VerifySecretKey(context.Background(), "sk")
+			if !errors.Is(err, tc.wantErr) {
+				t.Fatalf("VerifySecretKey() error = %v, want errors.Is(%v)", err, tc.wantErr)
+			}
+			var appErr *apperror.Error
+			if !errors.As(err, &appErr) {
+				t.Fatalf("VerifySecretKey() error %v is not platform error", err)
 			}
 		})
 	}

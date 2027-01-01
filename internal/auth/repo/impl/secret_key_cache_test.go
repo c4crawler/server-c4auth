@@ -62,26 +62,37 @@ func TestSecretKeyCacheSetAndGet(t *testing.T) {
 		t.Fatalf("perms ttl = %v, want -1", ttl)
 	}
 
-	userID, isActive, gotPerms, err := cacheRepo.GetUserInfo(ctx, "sk-1")
+	userID, isActive, err := cacheRepo.GetUserInfo(ctx, "sk-1")
 	if err != nil {
 		t.Fatalf("GetUserInfo() error = %v", err)
 	}
 	if userID != 123 || !isActive {
 		t.Fatalf("GetUserInfo() = %d, %v", userID, isActive)
 	}
-	if !reflect.DeepEqual(gotPerms, []string{"c4auth.add_user", "c4auth.view_user"}) {
-		t.Fatalf("GetUserInfo() perms = %v", gotPerms)
+}
+
+func TestSecretKeyCacheGetUserInfoWithoutPerms(t *testing.T) {
+	ctx, cacheRepo, client := newTestRedis(t)
+	if err := client.HSet(ctx, cacheKeyUserInfo, "sk-noperms", "7|1").Err(); err != nil {
+		t.Fatalf("HSet() error = %v", err)
+	}
+	userID, isActive, err := cacheRepo.GetUserInfo(ctx, "sk-noperms")
+	if err != nil {
+		t.Fatalf("GetUserInfo() error = %v", err)
+	}
+	if userID != 7 || !isActive {
+		t.Fatalf("GetUserInfo() = %d, %v", userID, isActive)
 	}
 }
 
 func TestSecretKeyCacheMissing(t *testing.T) {
 	ctx, cacheRepo, _ := newTestRedis(t)
-	userID, isActive, perms, err := cacheRepo.GetUserInfo(ctx, "missing")
-	if err != nil {
-		t.Fatalf("GetUserInfo() error = %v", err)
+	userID, isActive, err := cacheRepo.GetUserInfo(ctx, "missing")
+	if !errors.Is(err, apperror.ErrNotFound) {
+		t.Fatalf("GetUserInfo() error = %v, want NotFoundError", err)
 	}
-	if userID != 0 || isActive || len(perms) != 0 {
-		t.Fatalf("GetUserInfo() = %d, %v, %v", userID, isActive, perms)
+	if userID != 0 || isActive {
+		t.Fatalf("GetUserInfo() = %d, %v", userID, isActive)
 	}
 }
 
@@ -125,12 +136,12 @@ func TestSecretKeyCacheRefreshAndDisable(t *testing.T) {
 	if len(members) != 0 {
 		t.Fatalf("cached perms = %v, want empty", members)
 	}
-	userID, isActive, perms, err := cacheRepo.GetUserInfo(ctx, "sk-2")
+	userID, isActive, err := cacheRepo.GetUserInfo(ctx, "sk-2")
 	if err != nil {
 		t.Fatalf("GetUserInfo() error = %v", err)
 	}
-	if userID != 222 || isActive || len(perms) != 0 {
-		t.Fatalf("GetUserInfo() = %d, %v, %v", userID, isActive, perms)
+	if userID != 222 || isActive {
+		t.Fatalf("GetUserInfo() = %d, %v", userID, isActive)
 	}
 }
 
@@ -139,7 +150,7 @@ func TestSecretKeyCacheMalformedValue(t *testing.T) {
 	if err := client.HSet(ctx, cacheKeyUserInfo, "bad", "not-valid").Err(); err != nil {
 		t.Fatalf("HSet() error = %v", err)
 	}
-	_, _, _, err := cacheRepo.GetUserInfo(ctx, "bad")
+	_, _, err := cacheRepo.GetUserInfo(ctx, "bad")
 	if !errors.Is(err, apperror.ErrDependency) {
 		t.Fatalf("GetUserInfo() error = %v, want DependencyError", err)
 	}

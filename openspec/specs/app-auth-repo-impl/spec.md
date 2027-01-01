@@ -50,8 +50,16 @@ sqlx 与 go-redis 相关操作逻辑 SHALL 只出现在 `internal/auth/repo/impl
 - **THEN** 在哈希 `c4auth:sk2user-info` 中以 secret_key 为字段保存 `user_id|int(is_active)`
 
 #### Scenario: 读取用户信息
-- **WHEN** 按密钥读取缓存
-- **THEN** 从哈希 `c4auth:sk2user-info` 取得用户标识与可用状态，并按需读取权限集合
+- **WHEN** 按密钥读取用户信息缓存
+- **THEN** 只查询哈希 `c4auth:sk2user-info` 并解析出用户标识与可用状态，不读取权限集合
+
+#### Scenario: 读取不存在的用户信息
+- **WHEN** 哈希 `c4auth:sk2user-info` 中不存在该密钥字段
+- **THEN** 返回未找到错误
+
+#### Scenario: 读取格式异常的缓存值
+- **WHEN** 哈希 `c4auth:sk2user-info` 中的缓存值不符合 `user_id|int(is_active)` 格式
+- **THEN** 返回依赖错误
 
 #### Scenario: 保存用户权限
 - **WHEN** 写入密钥对应用户权限

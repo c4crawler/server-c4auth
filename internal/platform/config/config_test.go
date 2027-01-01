@@ -15,6 +15,9 @@ const validConfig = `logging:
 grpc:
   port: 30002
 
+http:
+  port: 30003
+
 postgresql:
   host: 127.0.0.1
   port: 5432
@@ -52,6 +55,9 @@ func TestLoadForEnvSuccess(t *testing.T) {
 	if cfg.GRPC.Port != 30002 {
 		t.Fatalf("grpc port = %d", cfg.GRPC.Port)
 	}
+	if cfg.HTTP.Port != 30003 {
+		t.Fatalf("http port = %d", cfg.HTTP.Port)
+	}
 	if cfg.PostgreSQL.Host != "127.0.0.1" || cfg.PostgreSQL.Port != 5432 {
 		t.Fatalf("postgresql = %+v", cfg.PostgreSQL)
 	}
@@ -80,6 +86,24 @@ func TestLoadForEnvMissingCriticalConfig(t *testing.T) {
 	writeConfig(t, dir, "dev", bad)
 	if _, err := LoadForEnv("dev", dir); err == nil {
 		t.Fatal("LoadForEnv() expected error for missing grpc port")
+	}
+}
+
+func TestLoadForEnvMissingHTTPPort(t *testing.T) {
+	dir := t.TempDir()
+	bad := strings.Replace(validConfig, "http:\n  port: 30003\n", "", 1)
+	writeConfig(t, dir, "dev", bad)
+	if _, err := LoadForEnv("dev", dir); err == nil {
+		t.Fatal("LoadForEnv() expected error for missing http port")
+	}
+}
+
+func TestLoadForEnvInvalidHTTPPort(t *testing.T) {
+	dir := t.TempDir()
+	bad := strings.Replace(validConfig, "  port: 30003\n", "  port: 70000\n", 1)
+	writeConfig(t, dir, "dev", bad)
+	if _, err := LoadForEnv("dev", dir); err == nil {
+		t.Fatal("LoadForEnv() expected error for invalid http port")
 	}
 }
 
@@ -125,6 +149,9 @@ func TestLoadDevConfig(t *testing.T) {
 	if cfg.GRPC.Port <= 0 {
 		t.Fatalf("grpc port = %d", cfg.GRPC.Port)
 	}
+	if cfg.HTTP.Port <= 0 {
+		t.Fatalf("http port = %d", cfg.HTTP.Port)
+	}
 	if cfg.PostgreSQL.Host == "" || cfg.PostgreSQL.DB == "" {
 		t.Fatalf("postgresql = %+v", cfg.PostgreSQL)
 	}
@@ -143,6 +170,7 @@ func TestValidateInvalidFields(t *testing.T) {
 	cfg := &Config{
 		Logging: LoggingConfig{Level: "verbose", Format: "text"},
 		GRPC:    GRPCConfig{Port: 30002},
+		HTTP:    HTTPConfig{Port: 30003},
 		PostgreSQL: PostgreSQLConfig{
 			Host: "127.0.0.1", Port: 5432, DB: "c4auth", Username: "u", Password: "p",
 		},
@@ -155,5 +183,10 @@ func TestValidateInvalidFields(t *testing.T) {
 	cfg.GRPC.Port = 70000
 	if err := Validate(cfg); err == nil {
 		t.Fatal("Validate() expected error for invalid grpc port")
+	}
+	cfg.GRPC.Port = 30002
+	cfg.HTTP.Port = 0
+	if err := Validate(cfg); err == nil {
+		t.Fatal("Validate() expected error for invalid http port")
 	}
 }

@@ -2,22 +2,26 @@ package main
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"os"
 	"os/signal"
 	"syscall"
 	"time"
 
+	"github.com/gin-gonic/gin"
 	googlegrpc "google.golang.org/grpc"
 
 	authpb "github.com/c4forge/server-c4auth/proto/auth"
 
+	"github.com/c4forge/server-c4auth/internal/auth/handler"
 	"github.com/c4forge/server-c4auth/internal/auth/repo/impl"
 	"github.com/c4forge/server-c4auth/internal/auth/server"
 	"github.com/c4forge/server-c4auth/internal/auth/service"
 	"github.com/c4forge/server-c4auth/internal/platform/config"
 	"github.com/c4forge/server-c4auth/internal/platform/logging"
 	grpcserver "github.com/c4forge/server-c4auth/internal/transport/grpc"
+	httpserver "github.com/c4forge/server-c4auth/internal/transport/http"
 )
 
 func main() {
@@ -69,21 +73,46 @@ func run() error {
 	grpcServer := grpcserver.NewServer(cfg.GRPC.Port, logger, func(s *googlegrpc.Server) {
 		authpb.RegisterAuthServer(s, authServer)
 	})
+	authHandler := handler.NewAuthHandler(authService)
+	httpServer := httpserver.NewServer(cfg.HTTP.Port, logger, func(engine *gin.Engine) {
+		authHandler.RegisterRoutes(engine)
+	})
+
 	if err := grpcServer.Start(); err != nil {
 		return err
 	}
+	if err := httpServer.Start(); err != nil {
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		if stopErr := grpcServer.Stop(shutdownCtx); stopErr != nil {
+			return errors.Join(err, stopErr)
+		}
+		return err
+	}
 	logger.Info("gRPC 服务已启动", "addr", grpcServer.Addr())
+	logger.Info("HTTP 服务已启动", "addr", httpServer.Addr())
+
+	stopServers := func() error {
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		grpcErr := grpcServer.Stop(shutdownCtx)
+		httpErr := httpServer.Stop(shutdownCtx)
+		return errors.Join(grpcErr, httpErr)
+	}
 
 	select {
 	case <-ctx.Done():
 		logger.Info("收到退出信号，开始优雅关闭")
-		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer cancel()
-		if err := grpcServer.Stop(shutdownCtx); err != nil {
-			return err
-		}
-		return nil
+		return stopServers()
 	case err := <-grpcServer.Err():
-		return err
+		if err != nil {
+			logger.Error("gRPC 服务异常退出", "err", err)
+		}
+		return errors.Join(err, stopServers())
+	case err := <-httpServer.Err():
+		if err != nil {
+			logger.Error("HTTP 服务异常退出", "err", err)
+		}
+		return errors.Join(err, stopServers())
 	}
 }

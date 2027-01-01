@@ -4,13 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"sort"
 	"strconv"
 	"strings"
 
 	"github.com/redis/go-redis/v9"
 
 	"github.com/c4forge/server-c4auth/internal/auth/repo"
+	apperror "github.com/c4forge/server-c4auth/internal/platform/error"
 )
 
 const (
@@ -30,25 +30,20 @@ func NewSecretKeyCacheRepo(client redis.UniversalClient) *SecretKeyCacheRepo {
 	return &SecretKeyCacheRepo{client: client}
 }
 
-// GetUserInfo 读取密钥对应的用户信息与权限。
-func (r *SecretKeyCacheRepo) GetUserInfo(ctx context.Context, secretKey string) (int64, bool, []string, error) {
+// GetUserInfo 读取密钥对应的用户信息。
+func (r *SecretKeyCacheRepo) GetUserInfo(ctx context.Context, secretKey string) (int64, bool, error) {
 	value, err := r.client.HGet(ctx, cacheKeyUserInfo, secretKey).Result()
 	if errors.Is(err, redis.Nil) {
-		return 0, false, nil, nil
+		return 0, false, apperror.NewNotFoundError("缓存中不存在该密钥", "")
 	}
 	if err != nil {
-		return 0, false, nil, wrapDependencyError(err)
+		return 0, false, wrapDependencyError(err)
 	}
 	userID, isActive, parseErr := parseUserInfo(value)
 	if parseErr != nil {
-		return 0, false, nil, wrapDependencyError(parseErr)
+		return 0, false, wrapDependencyError(parseErr)
 	}
-	permissions, err := r.client.SMembers(ctx, permsKey(secretKey)).Result()
-	if err != nil {
-		return 0, false, nil, wrapDependencyError(err)
-	}
-	sort.Strings(permissions)
-	return userID, isActive, permissions, nil
+	return userID, isActive, nil
 }
 
 // SetUserInfoAndPerms 原子刷新用户信息与权限缓存。

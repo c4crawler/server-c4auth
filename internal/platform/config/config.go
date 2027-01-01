@@ -17,6 +17,7 @@ const DefaultConfigDir = "configs"
 type Config struct {
 	Logging    LoggingConfig    `mapstructure:"logging"`
 	GRPC       GRPCConfig       `mapstructure:"grpc"`
+	HTTP       HTTPConfig       `mapstructure:"http"`
 	PostgreSQL PostgreSQLConfig `mapstructure:"postgresql"`
 	Redis      RedisConfig      `mapstructure:"redis"`
 }
@@ -29,6 +30,11 @@ type LoggingConfig struct {
 
 // GRPCConfig gRPC 服务配置。
 type GRPCConfig struct {
+	Port int `mapstructure:"port" validate:"required,min=1,max=65535"`
+}
+
+// HTTPConfig HTTP 服务配置。
+type HTTPConfig struct {
 	Port int `mapstructure:"port" validate:"required,min=1,max=65535"`
 }
 

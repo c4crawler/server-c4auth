@@ -115,7 +115,7 @@ func TestSecretKeyCacheContextTimeout(t *testing.T) {
 	if !errors.Is(err, apperror.ErrDependencyTimeout) {
 		t.Fatalf("SetUserInfoAndPerms() error = %v, want DependencyTimeoutError", err)
 	}
-	_, _, _, err = cacheRepo.GetUserInfo(ctx, "sk")
+	_, _, err = cacheRepo.GetUserInfo(ctx, "sk")
 	if !errors.Is(err, apperror.ErrDependencyTimeout) {
 		t.Fatalf("GetUserInfo() error = %v, want DependencyTimeoutError", err)
 	}
